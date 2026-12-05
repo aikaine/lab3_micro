@@ -1,0 +1,269 @@
+openapi: 3.1.0
+info:
+  title: notification-service
+  version: 1.0.0
+  description: Владелец шаблонов, уведомлений и попыток доставки.
+servers:
+- url: https://notification.internal
+tags:
+- name: public
+  description: Операции, доступные клиенту только через API Gateway.
+- name: internal
+  description: Внутренние межсервисные операции; не публикуются через внешний Gateway.
+paths:
+  /internal/v1/notifications:
+    get:
+      tags:
+      - internal
+      summary: Получить страницу истории уведомлений
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+        example: 1
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+        example: 20
+      responses:
+        '200':
+          description: История уведомлений
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPage'
+              example:
+                items: []
+                page: 1
+                size: 20
+                total: 0
+        '400':
+          description: Некорректные параметры
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Некорректные параметры
+                status: 400
+                detail: Подробности ошибки
+                instance: /api/v1/resource
+                traceId: trace-123
+    post:
+      tags:
+      - internal
+      summary: Поставить уведомление в очередь
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 8
+          maxLength: 128
+        description: Уникальный ключ повторяемой операции.
+        example: order-33333333-attempt-1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationRequest'
+            example:
+              orderId: 33333333-3333-4333-8333-333333333333
+              recipient: buyer@example.com
+              template: ORDER_CONFIRMED
+              variables:
+                totalAmount: '2399.80'
+                currency: RUB
+      responses:
+        '202':
+          description: Уведомление поставлено в очередь
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+              example:
+                id: 77777777-7777-4777-8777-777777777777
+                orderId: 33333333-3333-4333-8333-333333333333
+                status: QUEUED
+                recipient: buyer@example.com
+                createdAt: '2026-12-05T10:03:00Z'
+        '400':
+          description: Некорректный запрос
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Некорректный запрос
+                status: 400
+                detail: Подробности ошибки
+                instance: /api/v1/resource
+                traceId: trace-123
+        '409':
+          description: Конфликт ключа идемпотентности
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Конфликт ключа идемпотентности
+                status: 409
+                detail: Подробности ошибки
+                instance: /api/v1/resource
+                traceId: trace-123
+  /internal/v1/notifications/{notificationId}:
+    get:
+      tags:
+      - internal
+      summary: Получить статус уведомления
+      parameters:
+      - name: notificationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        example: 11111111-1111-4111-8111-111111111111
+      responses:
+        '200':
+          description: Статус отправки
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+              example:
+                id: 77777777-7777-4777-8777-777777777777
+                orderId: 33333333-3333-4333-8333-333333333333
+                status: SENT
+                recipient: buyer@example.com
+                createdAt: '2026-12-05T10:03:00Z'
+                sentAt: '2026-12-05T10:03:05Z'
+        '404':
+          description: Уведомление не найдено
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Уведомление не найдено
+                status: 404
+                detail: Подробности ошибки
+                instance: /api/v1/resource
+                traceId: trace-123
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Problem:
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - detail
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        traceId:
+          type: string
+    NotificationRequest:
+      type: object
+      required:
+      - orderId
+      - recipient
+      - template
+      - variables
+      properties:
+        orderId:
+          type: string
+          format: uuid
+        recipient:
+          type: string
+          format: email
+        template:
+          type: string
+          enum:
+          - ORDER_CONFIRMED
+          - ORDER_CANCELLED
+        variables:
+          type: object
+          additionalProperties:
+            type: string
+    Notification:
+      type: object
+      required:
+      - id
+      - orderId
+      - status
+      - recipient
+      - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        orderId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - QUEUED
+          - SENT
+          - FAILED
+        recipient:
+          type: string
+          format: email
+        createdAt:
+          type: string
+          format: date-time
+        sentAt:
+          type: string
+          format: date-time
+    NotificationPage:
+      type: object
+      required:
+      - items
+      - page
+      - size
+      - total
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+        page:
+          type: integer
+          minimum: 1
+        size:
+          type: integer
+          minimum: 1
+        total:
+          type: integer
+          minimum: 0

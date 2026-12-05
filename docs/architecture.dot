@@ -1,0 +1,37 @@
+digraph G {
+ graph [rankdir=TB, bgcolor="white", pad="0.25", nodesep="0.35", ranksep="0.55", fontname="Arial", label="ONLINE STORE — контейнерная архитектура", labelloc=t, fontsize=22];
+ node [shape=box, style="rounded,filled", fontname="Arial", fontsize=10, color="#52657A", fillcolor="#F5F8FC", margin="0.16,0.10"];
+ edge [fontname="Arial", fontsize=8, color="#34495E", arrowsize=0.75];
+ client [label="Веб / мобильный клиент", fillcolor="#E8F1FF"];
+ gw [label="Nginx API Gateway\nHTTPS • routing • rate limit", fillcolor="#DCEBFF"];
+ kc [label="Keycloak\nOAuth2 / OIDC • JWT", fillcolor="#FFF1D6"];
+ subgraph cluster_business { label="5 бизнес-сервисов (каждый владеет своей БД)"; color="#A8B8C8"; style="rounded";
+ catalog [label="catalog-service\nREST: /api/v1/products\nPostgreSQL: catalog_db\nRedis cache", fillcolor="#E5F5EA"];
+ order [label="order-service (Saga orchestrator)\nREST: /api/v1/orders\nPostgreSQL: order_db", fillcolor="#E5F5EA"];
+ inventory [label="inventory-service\nREST: /internal/v1/stock/{id}\nPostgreSQL: inventory_db", fillcolor="#E5F5EA"];
+ payment [label="payment-service\nREST: /internal/v1/payments\nPostgreSQL: payment_db", fillcolor="#E5F5EA"];
+ notify [label="notification-service\nREST: /internal/v1/notifications\nPostgreSQL: notification_db", fillcolor="#E5F5EA"];
+ {rank=same; catalog; order; inventory}
+ {rank=same; payment; notify}
+ }
+ broker [shape=box3d, label="RabbitMQ\nstore.commands • store.events\nDurable queues • retry • DLQ", fillcolor="#FCE8E6"];
+ paygw [label="Внешний платёжный шлюз\nAPI + signed webhook", fillcolor="#FFF1D6"];
+ email [label="Email-провайдер", fillcolor="#FFF1D6"];
+ client -> gw [label="HTTPS"];
+ gw -> kc [label="OIDC / JWKS"];
+ gw -> catalog [label="REST public"];
+ gw -> order [label="REST public"];
+ order -> catalog [label="REST: GET /internal/v1/products/{id}"];
+ order -> inventory [label="REST: GET /internal/v1/stock/{id}"];
+ notify -> order [label="REST: GET /internal/v1/orders/{id}/notification-context"];
+ order -> broker [style=dashed, label="inventory.reserve / release\npayment.create"];
+ broker -> inventory [style=dashed, label="commands"];
+ inventory -> broker [style=dashed, label="inventory.reserved / failed / released"];
+ broker -> payment [style=dashed, label="payment.create"];
+ payment -> broker [style=dashed, label="payment.succeeded / failed"];
+ broker -> order [style=dashed, label="results"];
+ order -> broker [style=dashed, label="order.confirmed / cancelled"];
+ broker -> notify [style=dashed, label="order events"];
+ payment -> paygw [label="HTTPS API / webhook"];
+ notify -> email [label="SMTP / HTTPS API"];
+}

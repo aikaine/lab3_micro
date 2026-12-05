@@ -1,0 +1,291 @@
+openapi: 3.1.0
+info:
+  title: inventory-service
+  version: 1.0.0
+  description: Владелец складских остатков, резервов и движений.
+servers:
+- url: https://inventory.internal
+tags:
+- name: public
+  description: Операции, доступные клиенту только через API Gateway.
+- name: internal
+  description: Внутренние межсервисные операции; не публикуются через внешний Gateway.
+paths:
+  /internal/v1/stock/{productId}:
+    get:
+      tags:
+      - internal
+      summary: Получить доступный остаток
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        example: 11111111-1111-4111-8111-111111111111
+      responses:
+        '200':
+          description: Остаток
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Stock'
+              example:
+                productId: 11111111-1111-4111-8111-111111111111
+                onHand: 15
+                reserved: 3
+                available: 12
+        '404':
+          description: Товар отсутствует в складском учёте
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Товар отсутствует в складском учёте
+                status: 404
+                detail: Подробности ошибки
+                instance: /api/v1/resource
+                traceId: trace-123
+  /internal/v1/reservations/{reservationId}:
+    get:
+      tags:
+      - internal
+      summary: Получить состояние резерва
+      parameters:
+      - name: reservationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        example: 11111111-1111-4111-8111-111111111111
+      responses:
+        '200':
+          description: Резерв
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reservation'
+              example:
+                id: 44444444-4444-4444-8444-444444444444
+                orderId: 33333333-3333-4333-8333-333333333333
+                status: RESERVED
+                items:
+                - productId: 11111111-1111-4111-8111-111111111111
+                  quantity: 2
+                expiresAt: '2026-12-05T10:15:00Z'
+        '404':
+          description: Резерв не найден
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Резерв не найден
+                status: 404
+                detail: Подробности ошибки
+                instance: /api/v1/resource
+                traceId: trace-123
+  /internal/v1/stock/adjustments:
+    post:
+      tags:
+      - internal
+      summary: Зарегистрировать корректировку остатка
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 8
+          maxLength: 128
+        description: Уникальный ключ повторяемой операции.
+        example: order-33333333-attempt-1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockAdjustment'
+            example:
+              productId: 11111111-1111-4111-8111-111111111111
+              delta: 5
+              reason: Поступление новой партии
+      responses:
+        '202':
+          description: Корректировка принята
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdjustmentAccepted'
+              example:
+                adjustmentId: 99999999-9999-4999-8999-999999999999
+                status: ACCEPTED
+        '400':
+          description: Некорректная корректировка
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Некорректная корректировка
+                status: 400
+                detail: Подробности ошибки
+                instance: /api/v1/resource
+                traceId: trace-123
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Problem:
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - detail
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        traceId:
+          type: string
+    Stock:
+      type: object
+      required:
+      - productId
+      - onHand
+      - reserved
+      - available
+      properties:
+        productId:
+          type: string
+          format: uuid
+        onHand:
+          type: integer
+          minimum: 0
+        reserved:
+          type: integer
+          minimum: 0
+        available:
+          type: integer
+          minimum: 0
+    ReservationItem:
+      type: object
+      required:
+      - productId
+      - quantity
+      properties:
+        productId:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          minimum: 1
+    Reservation:
+      type: object
+      required:
+      - id
+      - orderId
+      - status
+      - items
+      - expiresAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        orderId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - RESERVED
+          - RELEASED
+          - EXPIRED
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReservationItem'
+        expiresAt:
+          type: string
+          format: date-time
+    ReserveCommand:
+      type: object
+      required:
+      - orderId
+      - items
+      - correlationId
+      properties:
+        orderId:
+          type: string
+          format: uuid
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ReservationItem'
+        correlationId:
+          type: string
+          format: uuid
+    ReleaseCommand:
+      type: object
+      required:
+      - orderId
+      - reason
+      - correlationId
+      properties:
+        orderId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+        correlationId:
+          type: string
+          format: uuid
+    StockAdjustment:
+      type: object
+      required:
+      - productId
+      - delta
+      - reason
+      properties:
+        productId:
+          type: string
+          format: uuid
+        delta:
+          type: integer
+          not:
+            const: 0
+        reason:
+          type: string
+          minLength: 3
+    AdjustmentAccepted:
+      type: object
+      required:
+      - adjustmentId
+      - status
+      properties:
+        adjustmentId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - ACCEPTED
