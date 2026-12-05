@@ -252,8 +252,6 @@ Redis — вспомогательное инфраструктурное хра
 
 ## 6. Перечень событий и ссылки на схемы
 
-Полный каталог находится в [docs/events.md](docs/events.md). Для каждого сообщения указаны exchange, routing key, тип (команда/событие), издатель, подписчик, обязательные поля payload и общая оболочка. PascalCase доменные события из Event Storming отображаются в dot-case routing keys: например, `StockReserved` → `inventory.reserved`, `PaymentSucceeded` → `payment.succeeded`, `OrderConfirmed` → `order.confirmed`.
-
 Обязательные поля конверта: `messageId` (UUID), `messageType`, `occurredAt` (ISO 8601), `schemaVersion`, `correlationId`, `causationId` (если есть), `payload`. Для событий эти поля соответствуют требуемым `eventId/eventType/occurredAt/version/payload`; `messageId` является идентификатором события.
 
 Ключевые сообщения: `inventory.reserve`, `inventory.release`, `inventory.reserved`, `inventory.reservation-failed`, `payment.create`, `payment.refund`, `payment.succeeded`, `payment.failed`, `refund.completed`, `order.confirmed`, `order.cancelled`, `notification.sent`, `notification.failed`.
