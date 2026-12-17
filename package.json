@@ -1,0 +1,12 @@
+{
+  "name": "online-store-lab4",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node services/system.js",
+    "start:failure": "node --env-file=.env.failure services/system.js",
+    "test": "node --test",
+    "reset": "node scripts/reset-data.js"
+  }
+}
